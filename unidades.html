@@ -221,7 +221,8 @@
     .semana-card.abierta .semana-arrow { transform: rotate(180deg); }
 
     .semana-body { max-height: 0; overflow: hidden; transition: max-height 0.4s ease; }
-    .semana-card.abierta .semana-body { max-height: 8000px; }
+    /* Más alto para que quepan las vistas gráficas de los HTML */
+    .semana-card.abierta .semana-body { max-height: 30000px; }
     .semana-body-inner { padding: 20px 22px; }
 
     /* ── ARCHIVOS GITHUB ── */
@@ -297,6 +298,9 @@
       border-radius: 8px; display: block;
       background: #fff;
     }
+    /* Vista gráfica de archivos HTML: más grande */
+    .gh-preview iframe.gh-iframe-html { height: 80vh; min-height: 600px; }
+
     .gh-preview pre {
       background: #06101e;
       border: 1px solid rgba(0,229,255,0.12);
@@ -306,6 +310,17 @@
       white-space: pre-wrap; word-break: break-all;
       max-height: 400px; overflow-y: auto;
     }
+    .gh-preview pre.gh-codigo-html { max-height: 80vh; min-height: 300px; }
+
+    /* Barra de herramientas para HTML */
+    .gh-html-barra {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-bottom: 10px;
+    }
+    .gh-html-barra .gh-btn { background: rgba(0,229,255,0.06); border-color: rgba(0,229,255,0.25); color: var(--cian); }
+    .gh-html-barra .gh-btn:hover { background: rgba(0,229,255,0.18); border-color: var(--cian); }
+    .gh-html-barra .gh-btn.on { background: rgba(0,229,255,0.28); border-color: var(--cian); }
+
     .gh-preview-no {
       text-align: center; padding: 22px 10px;
       color: #4a6a8a; font-size: 0.83em;
@@ -401,6 +416,7 @@
       .tab-btn { font-size: 0.75em; padding: 15px 8px; }
       .unidad-contenido { padding: 40px 20px; }
       .gh-preview iframe { height: 380px; }
+      .gh-preview iframe.gh-iframe-html { height: 70vh; min-height: 420px; }
       .gh-archivo-fila { flex-wrap: wrap; }
     }
   </style>
@@ -550,7 +566,7 @@
       mp4:'🎬', mp3:'🎵', zip:'🗜', rar:'🗜',
       doc:'📝', docx:'📝', xls:'📊', xlsx:'📊',
       ppt:'📋', pptx:'📋', txt:'📃', md:'📃',
-      js:'💻', html:'💻', css:'💻', py:'💻', sql:'🗄', json:'💻', xml:'💻', csv:'📊'
+      js:'💻', html:'🌐', htm:'🌐', css:'💻', py:'💻', sql:'🗄', json:'💻', xml:'💻', csv:'📊'
     };
     return m[ext] || '📎';
   }
@@ -566,7 +582,8 @@
     const ext = (name.split('.').pop() || '').toLowerCase();
     if (['png','jpg','jpeg','gif','svg','webp'].includes(ext)) return 'imagen';
     if (ext === 'pdf') return 'pdf';
-    if (['txt','md','sql','py','js','html','css','json','xml','csv'].includes(ext)) return 'texto';
+    if (ext === 'html' || ext === 'htm') return 'html';           // ← NUEVO: se muestra renderizado
+    if (['txt','md','sql','py','js','css','json','xml','csv'].includes(ext)) return 'texto';
     if (['doc','docx','xls','xlsx','ppt','pptx'].includes(ext)) return 'office';
     return 'ninguno';
   }
@@ -574,6 +591,7 @@
   // Tipo MIME correcto según la extensión (solo se usa en el método de respaldo)
   const MIME = {
     pdf:'application/pdf',
+    html:'text/html;charset=utf-8', htm:'text/html;charset=utf-8',
     png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif',
     svg:'image/svg+xml', webp:'image/webp',
     mp4:'video/mp4', mp3:'audio/mpeg', zip:'application/zip',
@@ -619,7 +637,7 @@
       const res = await resolverUrl(path);
       const tipo = tipoPreview(nombre);
       // Solo calentamos la caché del navegador si el archivo es rápido (mismo sitio)
-      if (res.local && (tipo === 'pdf' || tipo === 'imagen')) {
+      if (res.local && (tipo === 'pdf' || tipo === 'imagen' || tipo === 'html')) {
         fetch(res.url).catch(() => {});
       }
     } catch (e) {}
@@ -643,6 +661,88 @@
     ifr.title = titulo;
     ifr.addEventListener('load', () => { if (spinnerEl) spinnerEl.remove(); });
     return ifr;
+  }
+
+  /* ---------- Vista gráfica de un archivo HTML ----------
+     - Si el archivo está en el propio sitio (GitHub Pages) se abre directo.
+     - Si no, se descarga y se muestra como blob con tipo text/html.
+     Incluye barra: Vista gráfica · Código · Nueva pestaña · Pantalla completa */
+  async function mostrarHtml(previewEl, res, fileName, spinner) {
+    let src;
+    if (res.local) {
+      src = res.url;
+    } else {
+      const blob = await obtenerBlob(res.url, fileName);
+      src = URL.createObjectURL(blob);
+    }
+
+    const barra = document.createElement('div');
+    barra.className = 'gh-html-barra';
+
+    const btnGraf = document.createElement('button');
+    btnGraf.type = 'button';
+    btnGraf.className = 'gh-btn on';
+    btnGraf.textContent = '🖥 Vista gráfica';
+
+    const btnCod = document.createElement('button');
+    btnCod.type = 'button';
+    btnCod.className = 'gh-btn';
+    btnCod.textContent = '</> Código';
+
+    const btnTab = document.createElement('button');
+    btnTab.type = 'button';
+    btnTab.className = 'gh-btn';
+    btnTab.textContent = '↗ Nueva pestaña';
+
+    const btnFull = document.createElement('button');
+    btnFull.type = 'button';
+    btnFull.className = 'gh-btn';
+    btnFull.textContent = '⛶ Pantalla completa';
+
+    barra.append(btnGraf, btnCod, btnTab, btnFull);
+    previewEl.prepend(barra);
+
+    const ifr = crearIframe(src, fileName, spinner);
+    ifr.className = 'gh-iframe-html';
+    ifr.setAttribute('allowfullscreen', '');
+    previewEl.appendChild(ifr);
+
+    let pre = null;
+
+    btnGraf.addEventListener('click', () => {
+      ifr.style.display = 'block';
+      if (pre) pre.style.display = 'none';
+      btnGraf.classList.add('on');
+      btnCod.classList.remove('on');
+    });
+
+    btnCod.addEventListener('click', async () => {
+      ifr.style.display = 'none';
+      btnCod.classList.add('on');
+      btnGraf.classList.remove('on');
+      if (!pre) {
+        pre = document.createElement('pre');
+        pre.className = 'gh-codigo-html';
+        pre.textContent = 'Cargando código...';
+        previewEl.appendChild(pre);
+        try {
+          const r = await fetch(res.url);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          pre.textContent = await r.text();
+        } catch (e) {
+          pre.textContent = 'No se pudo cargar el código: ' + e.message;
+        }
+      }
+      pre.style.display = 'block';
+    });
+
+    btnTab.addEventListener('click', () => window.open(src, '_blank', 'noopener'));
+
+    btnFull.addEventListener('click', () => {
+      btnGraf.click();
+      if (ifr.requestFullscreen) ifr.requestFullscreen().catch(() => {});
+      else if (ifr.webkitRequestFullscreen) ifr.webkitRequestFullscreen();
+    });
   }
 
   /* ---------- BOTÓN VER: solo visualiza, no descarga ---------- */
@@ -697,6 +797,10 @@
           src = URL.createObjectURL(blob) + opciones;
         }
         previewEl.appendChild(crearIframe(src, fileName, spinner));
+
+      } else if (tipo === 'html') {
+        // NUEVO: página HTML renderizada (como se ve en el navegador)
+        await mostrarHtml(previewEl, res, fileName, spinner);
 
       } else if (tipo === 'office') {
         // Word / Excel / PowerPoint: visor en línea de Microsoft (solo lectura)
